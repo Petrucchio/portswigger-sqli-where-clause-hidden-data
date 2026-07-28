@@ -1,11 +1,18 @@
 """
-app.py — laboratório didático de SQL Injection (filtro de categoria).
+app_secure.py — mesma aplicação, mas CORRIGIDA contra SQL Injection.
 
-ATENÇÃO: este código contém uma vulnerabilidade de SQL Injection DE PROPÓSITO,
-para fins de estudo, reproduzindo o cenário clássico do laboratório da
-PortSwigger "SQL injection vulnerability in WHERE clause allowing retrieval
-of hidden data". NÃO use este padrão de código (concatenação de strings em
-SQL) em aplicações reais.
+Diferença em relação ao app.py vulnerável:
+  - A query NÃO é montada por concatenação/f-string.
+  - O valor digitado pelo usuário é passado separadamente, como parâmetro,
+    usando '?' como placeholder. O driver sqlite3 cuida de escapar o valor
+    corretamente, então ele é sempre tratado como DADO, nunca como parte
+    do comando SQL.
+
+Isso é chamado de "consulta parametrizada" ou "prepared statement" e é a
+forma correta e recomendada de evitar SQL Injection — bem mais robusta do
+que tentar "filtrar" ou "sanitizar" manualmente o texto digitado pelo
+usuário (blacklist de aspas, de palavras como UNION/SELECT, etc.), que é
+uma abordagem frágil e frequentemente contornável.
 
 Execute 'python db.py' antes de rodar este arquivo, para criar o banco.
 """
@@ -25,7 +32,6 @@ def get_db_connection():
 
 @app.route("/")
 def index():
-    """Página inicial: lista apenas os produtos liberados (released = 1)."""
     conn = get_db_connection()
     cur = conn.cursor()
     cur.execute("SELECT * FROM products WHERE released = 1")
@@ -37,44 +43,49 @@ def index():
 @app.route("/filter")
 def filter_by_category():
     """
-    Rota vulnerável: filtra produtos por categoria.
+    Rota corrigida: usa consulta parametrizada.
 
-    A consulta é montada por concatenação de strings, exatamente como no
-    laboratório original da PortSwigger, o que permite injeção de SQL via
-    o parâmetro 'category'. Exemplo de exploit clássico:
-
-        /filter?category=Gifts' UNION SELECT id, name, 'x', 1 FROM products WHERE released=0--
-
-    ou, para o caso mais simples (retornar todos os produtos, liberados
-    ou não):
+    Tente os mesmos payloads que funcionavam no app.py vulnerável, por
+    exemplo:
 
         /filter?category=Gifts'--
+        /filter?category=Gifts' OR '1'='1
+
+    Eles não vão mais causar erro de SQL nem revelar produtos ocultos —
+    o apóstrofo (') é tratado como um caractere normal do texto buscado,
+    e não como parte do comando SQL. O resultado será simplesmente
+    "nenhum produto encontrado", porque não existe categoria com esse
+    nome literal.
     """
     categoria = request.args.get("category", "")
 
     conn = get_db_connection()
     cur = conn.cursor()
 
-    # --- CONSULTA VULNERÁVEL (propositalmente) ---
-    query = f"SELECT * FROM products WHERE category = '{categoria}' AND released = 1"
+    # --- CONSULTA SEGURA (parametrizada) ---
+    # O '?' é um placeholder; o valor de 'categoria' é passado à parte,
+    # nunca é interpolado diretamente na string SQL.
+    query = "SELECT * FROM products WHERE category = ? AND released = 1"
 
     produtos = []
     erro = None
     try:
-        cur.execute(query)
+        cur.execute(query, (categoria,))
         produtos = cur.fetchall()
     except sqlite3.Error as e:
-        # Em uma aplicação real, nunca exponha o erro de SQL ao usuário.
-        # Aqui deixamos visível de propósito para fins didáticos.
         erro = f"Erro SQL: {e}"
     finally:
         conn.close()
 
+    # Mostramos a query "modelo" (com o placeholder) e o valor recebido
+    # separadamente, só para fins didáticos — para deixar claro que o
+    # valor do usuário nunca entra na string do comando SQL.
+    query_exibida = f"{query}   -- parâmetro enviado separadamente: {categoria!r}"
+
     return render_template(
-        "index.html", produtos=produtos, categoria=categoria, erro=erro, query_executada=query
+        "index.html", produtos=produtos, categoria=categoria, erro=erro, query_executada=query_exibida
     )
 
 
 if __name__ == "__main__":
-    # debug=True apenas para fins de laboratório/estudo local.
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5001)
