@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Loja Demo — Laboratório SQLi (fins didáticos)</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+        h1 { color: #333; }
+        .aviso { background: #fff3cd; border: 1px solid #ffeeba; padding: 10px 15px; border-radius: 6px; margin-bottom: 20px; font-size: 14px; }
+        form { margin-bottom: 20px; }
+        input[type="text"] { padding: 6px 10px; width: 300px; }
+        button { padding: 6px 14px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: left; }
+        th { background: #f5f5f5; }
+        .erro { color: #b00020; background: #fdecea; padding: 10px; border-radius: 6px; }
+        .query { font-family: monospace; background: #eee; padding: 8px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+        .oculto { color: #b00020; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Loja Demo</h1>
+
+    <div class="aviso">
+        ⚠️ Esta aplicação é um laboratório <strong>intencionalmente vulnerável</strong>
+        a SQL Injection, criado apenas para estudo (baseado no laboratório da PortSwigger).
+        Nunca use este padrão de código em produção.
+    </div>
+
+    <form action="/filter" method="get">
+        <label for="category">Filtrar por categoria:</label><br><br>
+        <input type="text" id="category" name="category" value="{{ categoria if categoria else '' }}" placeholder="Ex: Gifts">
+        <button type="submit">Filtrar</button>
+    </form>
+
+    {% if query_executada %}
+        <p><strong>Consulta SQL executada (apenas para fins didáticos):</strong></p>
+        <div class="query">{{ query_executada }}</div>
+        <br>
+    {% endif %}
+
+    {% if erro %}
+        <p class="erro">{{ erro }}</p>
+    {% endif %}
+
+    <table>
+        <tr>
+            <th>ID</th>
+            <th>Nome</th>
+            <th>Categoria</th>
+            <th>Liberado?</th>
+        </tr>
+        {% for p in produtos %}
+        <tr>
+            <td>{{ p['id'] }}</td>
+            <td>{{ p['name'] }}</td>
+            <td>{{ p['category'] }}</td>
+            <td class="{{ 'oculto' if p['released'] == 0 else '' }}">
+                {{ 'Sim' if p['released'] == 1 else 'NÃO (oculto)' }}
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4">Nenhum produto encontrado.</td></tr>
+        {% endfor %}
+    </table>
+</body>
+</html>
